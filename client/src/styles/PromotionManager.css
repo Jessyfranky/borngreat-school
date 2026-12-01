@@ -1,0 +1,24 @@
+.promo-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.promo-tabs button {
+  padding: 8px 18px; border-radius: 99px; border: 2px solid #e5e7eb; background: #fff;
+  font-family: 'DM Sans', sans-serif; font-size: 0.85rem; font-weight: 500; cursor: pointer; color: #4b5563;
+}
+.promo-tabs button.active { background: #1a6b3c; border-color: #1a6b3c; color: #fff; }
+
+.promo-controls { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.promo-controls .form-group { min-width: 200px; flex: 1; margin-bottom: 0; }
+
+.promo-msg { padding: 10px 14px; border-radius: 8px; font-size: 0.85rem; margin-bottom: 14px; line-height: 1.5; }
+.promo-msg.success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+.promo-msg.warn    { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+.promo-msg.error   { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+
+.promo-empty { text-align: center; color: #9ca3af; padding: 30px 0; }
+.promo-force { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: 0.83rem; color: #4b5563; }
+
+.promo-actions {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; margin-top: 14px;
+}
+.promo-archive-group { display: flex; gap: 8px; align-items: center; }
+.promo-archive-group select { padding: 9px 10px; border: 1.5px solid #e5e7eb; border-radius: 8px; font-family: inherit; }
