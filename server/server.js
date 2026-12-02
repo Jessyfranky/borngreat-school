@@ -11,6 +11,7 @@ const resultRoutes = require('./routes/results');
 const adminRoutes = require('./routes/admin');
 const contactRoutes = require('./routes/contact');
 const assignmentRoutes = require('./routes/assignments');
+const promotionRoutes = require('./routes/promotion');
 
 const app = express();
 
@@ -26,9 +27,15 @@ app.use('/api/results', resultRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/assignments', assignmentRoutes);
+app.use('/api/promotion', promotionRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => res.json({ status: 'Borngreat School API running ✓' }));
+
+// Unknown /api URLs return a JSON 404 (instead of the React home page)
+app.use('/api', (req, res) => {
+  res.status(404).json({ message: `API route not found: ${req.originalUrl}` });
+});
 
 // Serve React build in production
 if (process.env.NODE_ENV === 'production') {
