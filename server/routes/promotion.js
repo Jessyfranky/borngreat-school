@@ -2,7 +2,7 @@ const express  = require('express');
 const mongoose = require('mongoose');
 const User     = require('../models/User');
 const Result   = require('../models/Result');
-const { protect } = require('../middleware/auth');
+const { protect } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
