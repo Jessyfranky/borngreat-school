@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import ChangePinModal from '../components/ChangePinModal';
+import PromotionManager from '../components/PromotionManager';
 import '../styles/AdminDashboard.css';
 
 export default function AdminDashboard() {
@@ -21,6 +22,7 @@ export default function AdminDashboard() {
   const [resultFilters, setResultFilters] = useState({ className: '', term: '', session: '' });
   const [expandedResult, setExpandedResult] = useState(null);
   const [toast, setToast] = useState('');
+  const [showPromotion, setShowPromotion] = useState(false);
 
   useEffect(() => { fetchStats(); }, []);
   useEffect(() => { if (activeTab === 'teachers') fetchTeachers(); }, [activeTab]);
@@ -145,6 +147,15 @@ export default function AdminDashboard() {
           onSaved={() => { setEditTeacher(null); fetchTeachers(); showToast('Teacher updated'); }}
         />
       )}
+      {showPromotion && (
+        <PromotionManager
+          onClose={() => {
+            setShowPromotion(false);
+            fetchStats();
+            if (activeTab === 'students') fetchStudents();
+          }}
+        />
+      )}
 
       {/* Toast */}
       {toast && (
@@ -163,6 +174,9 @@ export default function AdminDashboard() {
           </div>
         </div>
         <div className="admin-header-right">
+          <button className="btn btn-outline btn-sm" onClick={() => setShowPromotion(true)}>
+            <i className="fa-solid fa-graduation-cap"></i> Promote / Archive
+          </button>
           <button className="btn btn-outline btn-sm" onClick={() => setShowPinModal(true)}>
             <i className="fa-solid fa-key"></i> Change PIN
           </button>
@@ -226,6 +240,10 @@ export default function AdminDashboard() {
               <button className="quick-btn" onClick={() => setActiveTab('students')}>
                 <i className="fa-solid fa-user-graduate"></i>
                 <span>View All Students</span>
+              </button>
+              <button className="quick-btn" onClick={() => setShowPromotion(true)}>
+                <i className="fa-solid fa-graduation-cap"></i>
+                <span>Promote / Archive Students</span>
               </button>
             </div>
           </div>
