@@ -6,6 +6,7 @@ import AddStudentModal from '../components/AddStudentModal';
 import UploadResultModal from '../components/UploadResultModal';
 import AssignmentModal from '../components/AssignmentModal';
 import CredentialSlip from '../components/CredentialSlip';
+import PromotionManager from '../components/PromotionManager';
 import '../styles/TeacherDashboard.css';
 
 export default function TeacherDashboard() {
@@ -27,6 +28,7 @@ export default function TeacherDashboard() {
   const [newStudents,       setNewStudents]        = useState(null);
   const [selectedStudentForResult, setSelectedStudentForResult] = useState(null);
   const [assignmentClassFilter, setAssignmentClassFilter] = useState('');
+  const [showPromotion, setShowPromotion] = useState(false);
 
   useEffect(() => { fetchClasses(); }, []);
   useEffect(() => { if (activeTab === 'students')    fetchStudents();    }, [activeTab, filterClass, search]);
@@ -124,6 +126,11 @@ export default function TeacherDashboard() {
         />
       )}
       {newStudents && <CredentialSlip students={newStudents} onClose={() => setNewStudents(null)} />}
+      {showPromotion && (
+        <PromotionManager
+          onClose={() => { setShowPromotion(false); fetchStudents(); fetchClasses(); }}
+        />
+      )}
 
       {/* Header */}
       <div className="portal-header">
@@ -132,6 +139,9 @@ export default function TeacherDashboard() {
           <p>Welcome, <strong>{user?.fullName}</strong> &nbsp;|&nbsp; Staff ID: <strong>{user?.staffId}</strong></p>
         </div>
         <div className="header-actions">
+          <button className="btn btn-outline btn-sm" onClick={() => setShowPromotion(true)}>
+            <i className="fa-solid fa-graduation-cap"></i> Promote / Archive
+          </button>
           <button className="btn btn-outline btn-sm" onClick={() => setShowPinModal(true)}>Change PIN</button>
           <button className="btn btn-sm" style={{ background: '#fee2e2', color: '#991b1b' }} onClick={logout}>Logout</button>
         </div>
@@ -147,6 +157,9 @@ export default function TeacherDashboard() {
         </button>
         <button className="action-card" onClick={() => { setActiveTab('assignments'); setShowAssignmentModal(true); }}>
           <span>📝</span><strong>New Assignment</strong><small>Give homework / task</small>
+        </button>
+        <button className="action-card" onClick={() => setShowPromotion(true)}>
+          <span>🎓</span><strong>Promote / Archive</strong><small>Move students up a class</small>
         </button>
         <button className="action-card" onClick={() => setActiveTab('students')}>
           <span>👥</span><strong>{students.length || '—'} Students</strong><small>View all students</small>
