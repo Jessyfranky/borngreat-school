@@ -4,6 +4,19 @@ const { protect, adminOnly } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
+// School class order, lowest to highest
+const CLASS_ORDER = [
+  'Lower Reception', 'Upper Reception',
+  'Nursery 1', 'Nursery 2',
+  'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5',
+  'JSS 1', 'JSS 2', 'JSS 3',
+  'SS 1', 'SS 2', 'SS 3',
+];
+const rank = (c) => {
+  const i = CLASS_ORDER.indexOf(c);
+  return i === -1 ? 999 : i;
+};
+
 // POST /api/teachers — Create teacher (admin only, or first setup)
 router.post('/', async (req, res) => {
   try {
@@ -42,11 +55,24 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/teachers/classes — Get distinct classes
+// GET /api/teachers/classes
+// Classes that currently have active students, PLUS any classes assigned to this
+// teacher (so a newly-assigned class like SS 1 shows up before its first student),
+// listed in school order.
 router.get('/classes', protect, async (req, res) => {
   try {
-    const classes = await User.distinct('className', { role: 'student', isActive: true });
-    res.json({ classes: classes.sort() });
+    const withStudents = await User.distinct('className', {
+      role: 'student',
+      isActive: true,
+      isArchived: { $ne: true },
+    });
+    const assigned = req.user?.role === 'teacher' ? (req.user.classes || []) : [];
+
+    const classes = [...new Set([...withStudents, ...assigned])]
+      .filter(Boolean)
+      .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+
+    res.json({ classes });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }
