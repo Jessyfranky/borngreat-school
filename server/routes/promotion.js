@@ -12,11 +12,12 @@ const CLASS_ORDER = [
   'Nursery 1', 'Nursery 2',
   'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5',
   'JSS 1', 'JSS 2', 'JSS 3',
+  'SS 1', 'SS 2', 'SS 3',
 ];
 
 const nextClassOf = (c) => {
   const i = CLASS_ORDER.indexOf(c);
-  return i >= 0 && i < CLASS_ORDER.length - 1 ? CLASS_ORDER[i + 1] : null; // JSS 3 -> null (graduate)
+  return i >= 0 && i < CLASS_ORDER.length - 1 ? CLASS_ORDER[i + 1] : null; // SS 3 -> null (graduate)
 };
 
 const staffOnly = (req, res, next) => {
