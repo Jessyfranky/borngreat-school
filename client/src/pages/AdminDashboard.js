@@ -564,6 +564,7 @@ const ALL_CLASSES = [
   { group: 'Nursery',  classes: ['Nursery 1', 'Nursery 2'] },
   { group: 'Grade', classes: ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5'] },
   { group: 'JSS', classes: ['JSS 1', 'JSS 2', 'JSS 3'] },
+  { group: 'SS', classes: ['SS 1', 'SS 2', 'SS 3'] },
 ];
 const FLAT_CLASSES = ALL_CLASSES.flatMap(g => g.classes);
 
