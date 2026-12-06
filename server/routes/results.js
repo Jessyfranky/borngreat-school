@@ -5,7 +5,74 @@ const { protect, teacherOnly } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-const RECEPTION_CLASSES = ['Lower Reception', 'Upper Reception'];
+// Only Lower Reception uses the reception report template.
+// (Upper Reception and every class above it use the standard CAT/Exam report.)
+const RECEPTION_CLASSES = ['Lower Reception'];
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const has = (v) => v !== '' && v !== null && v !== undefined;
+
+function getGrade(total) {
+  if (total >= 70) return 'A';
+  if (total >= 60) return 'B';
+  if (total >= 50) return 'C';
+  if (total >= 45) return 'D';
+  if (total >= 40) return 'E';
+  return 'F';
+}
+
+function getRemark(grade) {
+  const map = { A: 'Excellent', B: 'Very Good', C: 'Good', D: 'Fair', E: 'Poor', F: 'Fail' };
+  return map[grade] || '';
+}
+
+function ordinal(n) {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+// Turn the teacher's raw rows into clean subjects (total, grade, remark are always derived)
+function processSubjects(subjects) {
+  return (subjects || [])
+    .filter(s => s && String(s.subject || '').trim() && (has(s.cat) || has(s.exam)))
+    .map(s => {
+      const cat   = has(s.cat)  ? Number(s.cat)  : null;
+      const exam  = has(s.exam) ? Number(s.exam) : null;
+      const total = (cat || 0) + (exam || 0);
+      const grade = getGrade(total);
+      return {
+        subject:         String(s.subject).trim(),
+        cat, exam, total,
+        grade,
+        remark:          getRemark(grade),
+        subjectPosition: '', // filled in by recalculateClass
+      };
+    });
+}
+
+// Total score, student average (total ÷ number of subjects), percentage
+function computeTotals(processedSubjects) {
+  const scored = processedSubjects.filter(s => s.cat !== null || s.exam !== null);
+  const totalScore = scored.reduce((sum, s) => sum + s.total, 0);
+  const studentAverage = scored.length > 0 ? Math.round((totalScore / scored.length) * 100) / 100 : 0;
+  const totalMarks = scored.length * 100;
+  const percentage = totalMarks > 0 ? Math.round((totalScore / totalMarks) * 100) : 0;
+  return {
+    totalScore,
+    studentAverage: String(studentAverage),
+    obtainedMarks: totalScore,
+    totalMarks,
+    percentage,
+  };
+}
+
+const cleanDomain = (arr) => (arr || []).map(t => ({ trait: t.trait, rating: Number(t.rating) || 0 }));
+const cleanReception = (arr) => (arr || []).map(s => ({
+  subject:    s.subject || '',
+  subSubject: s.subSubject || '',
+  remark:     s.remark || '',
+}));
 
 // ── POST /api/results — Upload results for a student (teacher only) ─────────
 router.post('/', protect, teacherOnly, async (req, res) => {
@@ -13,8 +80,7 @@ router.post('/', protect, teacherOnly, async (req, res) => {
     const {
       studentId, term, session, sex,
       subjects, affectiveDomain, psychomotorDomain,
-      numberInClass,
-      overallResult,
+      numberInClass, overallResult,
       receptionSubjects,
       teacherComment, headComment, nextTermBegins, nextTermFee,
     } = req.body;
@@ -49,56 +115,21 @@ router.post('/', protect, teacherOnly, async (req, res) => {
     };
 
     if (isReception) {
-      resultData.receptionSubjects = (receptionSubjects || []).map(s => ({
-        subject:    s.subject || '',
-        subSubject: s.subSubject || '',
-        remark:     s.remark || '',
-      }));
+      resultData.receptionSubjects = cleanReception(receptionSubjects);
     } else {
-      // Only save subjects teacher actually filled in
-      const processedSubjects = (subjects || [])
-        .filter(s => s.subject.trim() && (
-          s.cat !== '' || s.exam !== '' || s.grade !== '' || s.remark !== ''
-        ))
-        .map(s => {
-          const cat   = s.cat  !== '' ? Number(s.cat)  : null;
-          const exam  = s.exam !== '' ? Number(s.exam) : null;
-          const total = (cat || 0) + (exam || 0);
-          const grade = (cat !== null || exam !== null) ? getGrade(total) : (s.grade || '');
-          return {
-            subject:         s.subject.trim(),
-            cat, exam, total,
-            grade,
-            remark:          s.remark || getRemark(grade),
-            subjectPosition: '',
-          };
-        });
-
-      // Auto-calculate total score and student average
-      const scoredSubjects = processedSubjects.filter(s => s.cat !== null || s.exam !== null);
-      const totalScore     = scoredSubjects.reduce((sum, s) => sum + s.total, 0);
-      const studentAverage = scoredSubjects.length > 0
-        ? Math.round((totalScore / scoredSubjects.length) * 100) / 100
-        : 0;
-      const obtainedMarks = totalScore;
-      const totalMarks    = scoredSubjects.length * 100;
-      const percentage    = totalMarks > 0 ? Math.round((obtainedMarks / totalMarks) * 100) : 0;
-
+      const processed = processSubjects(subjects);
       resultData = {
         ...resultData,
-        subjects:          processedSubjects,
-        affectiveDomain:   (affectiveDomain   || []).map(t => ({ trait: t.trait, rating: Number(t.rating) || 0 })),
-        psychomotorDomain: (psychomotorDomain || []).map(t => ({ trait: t.trait, rating: Number(t.rating) || 0 })),
-        totalScore,
-        studentAverage:    String(studentAverage),
-        obtainedMarks, totalMarks, percentage,
+        subjects:          processed,
+        affectiveDomain:   cleanDomain(affectiveDomain),
+        psychomotorDomain: cleanDomain(psychomotorDomain),
+        ...computeTotals(processed),
         overallResult:     overallResult || 'PASS',
       };
     }
 
     const result = await Result.create(resultData);
 
-    // Run full class recalculation after save
     if (!isReception) {
       await recalculateClass(result.className, result.term, result.session);
     }
@@ -147,22 +178,62 @@ router.get('/', protect, teacherOnly, async (req, res) => {
   }
 });
 
-// ── PUT /api/results/:id — Update a result ──────────────────────────────────
+// ── PUT /api/results/:id — Edit an uploaded result ──────────────────────────
+// Everything that was derived (grades, remarks, totals, averages, positions)
+// is recalculated automatically after the edit.
 router.put('/:id', protect, teacherOnly, async (req, res) => {
   try {
     const result = await Result.findById(req.params.id);
     if (!result) return res.status(404).json({ message: 'Result not found' });
 
-    const { subjects, teacherComment, isPublished } = req.body;
-    if (subjects)                result.subjects      = subjects;
-    if (teacherComment !== undefined) result.teacherComment = teacherComment;
-    if (isPublished !== undefined)    result.isPublished    = isPublished;
+    const b = req.body;
+
+    // Student name on the report
+    let newName = null;
+    if (typeof b.studentName === 'string' && b.studentName.trim() && b.studentName.trim() !== result.studentName) {
+      newName = b.studentName.trim();
+      result.studentName = newName;
+    }
+
+    // Simple fields
+    ['sex', 'teacherComment', 'headComment', 'nextTermBegins', 'nextTermFee'].forEach(f => {
+      if (b[f] !== undefined) result[f] = b[f];
+    });
+    if (b.numberInClass !== undefined) result.numberInClass = Number(b.numberInClass) || undefined;
+    if (b.isPublished !== undefined)   result.isPublished = b.isPublished;
+
+    if (result.reportType === 'reception') {
+      if (Array.isArray(b.receptionSubjects)) result.receptionSubjects = cleanReception(b.receptionSubjects);
+    } else {
+      if (b.overallResult !== undefined) result.overallResult = b.overallResult;
+      if (Array.isArray(b.subjects)) {
+        const processed = processSubjects(b.subjects);
+        if (processed.length === 0) {
+          return res.status(400).json({ message: 'Enter at least one subject score' });
+        }
+        result.subjects = processed;
+        Object.assign(result, computeTotals(processed));
+      }
+      if (Array.isArray(b.affectiveDomain))   result.affectiveDomain   = cleanDomain(b.affectiveDomain);
+      if (Array.isArray(b.psychomotorDomain)) result.psychomotorDomain = cleanDomain(b.psychomotorDomain);
+    }
 
     await result.save();
-    await recalculateClass(result.className, result.term, result.session);
 
-    res.json({ message: 'Result updated', result });
+    // Name was corrected: optionally fix the student's account + all their other reports too
+    if (newName && b.updateAccountName) {
+      await User.updateOne({ studentId: result.studentId, role: 'student' }, { $set: { fullName: newName } });
+      await Result.updateMany({ studentId: result.studentId }, { $set: { studentName: newName } });
+    }
+
+    if (result.reportType !== 'reception') {
+      await recalculateClass(result.className, result.term, result.session);
+    }
+
+    const updated = await Result.findById(result._id);
+    res.json({ message: 'Result updated', result: updated });
   } catch (err) {
+    console.error('EDIT RESULT ERROR:', err.message);
     res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
@@ -198,22 +269,19 @@ router.get('/:id', protect, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// FULL CLASS RECALCULATION
-// Runs after every upload/delete. Calculates:
+// FULL CLASS RECALCULATION — runs after every upload / edit / delete
 //   1. Subject positions (rank students per subject in this class/term/session)
-//   2. Class position (overall rank by percentage)
-//   3. Class average (mean of all student averages)
+//   2. Overall class position (by percentage)
+//   3. Class average (mean of every student's average)
 // ─────────────────────────────────────────────────────────────────────────────
 async function recalculateClass(className, term, session) {
   const results = await Result.find({ className, term, session, isPublished: true, reportType: 'standard' });
   if (results.length === 0) return;
 
-  // ── 1. Subject positions ──────────────────────────────────────────────────
-  // Collect all unique subject names across all results
+  // ── 1. Subject positions ──
   const subjectNames = [...new Set(results.flatMap(r => r.subjects.map(s => s.subject)))];
 
   for (const subjectName of subjectNames) {
-    // Get all students who have this subject with a real score
     const entries = results
       .map(r => {
         const subj = r.subjects.find(s => s.subject === subjectName);
@@ -223,29 +291,25 @@ async function recalculateClass(className, term, session) {
       .filter(Boolean)
       .sort((a, b) => b.total - a.total); // highest first
 
-    // Assign positions with ties (same score = same position)
+    // Ties share a position
     let pos = 1;
     for (let i = 0; i < entries.length; i++) {
       if (i > 0 && entries[i].total < entries[i - 1].total) pos = i + 1;
       entries[i].position = pos;
     }
 
-    // Write position back to each result's subject
     for (const entry of entries) {
-      const suffix = ordinal(entry.position);
       await Result.updateOne(
         { _id: entry.resultId },
-        { $set: { [`subjects.${entry.subjIndex}.subjectPosition`]: suffix } }
+        { $set: { [`subjects.${entry.subjIndex}.subjectPosition`]: ordinal(entry.position) } }
       );
     }
   }
 
-  // ── 2. Class position + class average ────────────────────────────────────
-  // Re-fetch after subject position updates
+  // ── 2 & 3. Class position + class average ──
   const refreshed = await Result.find({ className, term, session, isPublished: true, reportType: 'standard' })
     .sort({ percentage: -1 });
 
-  // Class average = mean of all studentAverages
   const validAverages = refreshed
     .map(r => parseFloat(r.studentAverage))
     .filter(v => !isNaN(v) && v > 0);
@@ -253,7 +317,6 @@ async function recalculateClass(className, term, session) {
     ? (validAverages.reduce((a, b) => a + b, 0) / validAverages.length).toFixed(2)
     : '0';
 
-  // Assign overall class position with ties
   let pos = 1;
   for (let i = 0; i < refreshed.length; i++) {
     if (i > 0 && refreshed[i].percentage < refreshed[i - 1].percentage) pos = i + 1;
@@ -263,26 +326,6 @@ async function recalculateClass(className, term, session) {
       classAverage: classAverage,
     });
   }
-}
-
-function getGrade(total) {
-  if (total >= 70) return 'A';
-  if (total >= 60) return 'B';
-  if (total >= 50) return 'C';
-  if (total >= 45) return 'D';
-  if (total >= 40) return 'E';
-  return 'F';
-}
-
-function getRemark(grade) {
-  const map = { A: 'Excellent', B: 'Very Good', C: 'Good', D: 'Fair', E: 'Poor', F: 'Fail' };
-  return map[grade] || '';
-}
-
-function ordinal(n) {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
 module.exports = router;
