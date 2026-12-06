@@ -8,6 +8,7 @@ const CLASS_ORDER = [
   'Nursery 1', 'Nursery 2',
   'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5',
   'JSS 1', 'JSS 2', 'JSS 3',
+  'SS 1', 'SS 2', 'SS 3',
 ];
 const nextClassOf = (c) => {
   const i = CLASS_ORDER.indexOf(c);
@@ -22,6 +23,7 @@ const sessionOptions = () => {
 };
 
 const ARCHIVE_REASONS = ['Graduated', 'Transferred', 'Withdrawn', 'Other'];
+const NOT_READY = 'The promotion service is not available on the server yet. Make sure promotion.js is registered in server.js and the latest version is deployed.';
 
 export default function PromotionManager({ onClose }) {
   const { user } = useAuth();
@@ -48,11 +50,13 @@ export default function PromotionManager({ onClose }) {
     setLoading(true);
     try {
       const { data } = await axios.get('/api/promotion/students', { params: { className, session } });
+      if (!Array.isArray(data?.students)) throw new Error(NOT_READY);
       setStudents(data.students);
       // pre-select everyone who has a Third Term result
       setSelected(new Set(data.students.filter(s => s.thirdTermDone).map(s => s._id)));
     } catch (err) {
-      setMsg({ type: 'error', text: err?.response?.data?.message || 'Failed to load students' });
+      setStudents([]);
+      setMsg({ type: 'error', text: err?.response?.data?.message || err.message || 'Failed to load students' });
     } finally { setLoading(false); }
   }, [className, session]);
 
@@ -63,8 +67,12 @@ export default function PromotionManager({ onClose }) {
       if (archClass)  params.className = archClass;
       if (archSearch) params.search = archSearch;
       const { data } = await axios.get('/api/promotion/archived', { params });
+      if (!Array.isArray(data?.students)) throw new Error(NOT_READY);
       setArchived(data.students);
-    } catch { setArchived([]); }
+    } catch (err) {
+      setArchived([]);
+      setMsg({ type: 'error', text: err?.response?.data?.message || err.message || 'Failed to load archived students' });
+    }
     finally { setLoading(false); }
   }, [archClass, archSearch]);
 
