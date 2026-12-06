@@ -3,6 +3,7 @@ import axios from 'axios';
 import '../styles/Modal.css';
 
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
+// Only Lower Reception uses the reception template
 const RECEPTION_CLASSES = ['Lower Reception'];
 
 const currentSession = () => {
@@ -62,28 +63,65 @@ const DEFAULT_RECEPTION_SUBJECTS = [
 
 const blankSubject = (name = '') => ({ subject: name, cat: '', exam: '', total: 0, grade: '', remark: '' });
 
-export default function UploadResultModal({ onClose, onUploaded, prefilledStudent }) {
+// Props:
+//   prefilledStudent  – open the form for one student (upload mode)
+//   existingResult    – open the form to EDIT a saved result (edit mode)
+export default function UploadResultModal({ onClose, onUploaded, prefilledStudent, existingResult }) {
+  const editing = !!existingResult;
+  const ex = existingResult || {};
+
   const [studentId,   setStudentId]   = useState(prefilledStudent?.studentId || '');
-  const [studentInfo, setStudentInfo] = useState(prefilledStudent || null);
-  const [term,        setTerm]        = useState('First Term');
-  const [session,     setSession]     = useState(currentSession());
+  const [studentInfo, setStudentInfo] = useState(
+    editing ? { studentId: ex.studentId, fullName: ex.studentName, className: ex.className } : (prefilledStudent || null)
+  );
+  const [term,        setTerm]        = useState(editing ? ex.term    : 'First Term');
+  const [session,     setSession]     = useState(editing ? ex.session : currentSession());
   const [searching,   setSearching]   = useState(false);
   const [loading,     setLoading]     = useState(false);
   const [error,       setError]       = useState('');
 
-  const [subjects,      setSubjects]      = useState(DEFAULT_STANDARD_SUBJECTS.map(blankSubject));
-  const [affective,     setAffective]     = useState(DEFAULT_AFFECTIVE.map(t => ({ trait: t, rating: '' })));
-  const [psychomotor,   setPsychomotor]   = useState(DEFAULT_PSYCHOMOTOR.map(t => ({ trait: t, rating: '' })));
-  const [numberInClass, setNumberInClass] = useState('');
-  const [sex,           setSex]           = useState('');
-  const [overallResult, setOverallResult] = useState('PASS');
-  const [receptionSubjects, setReceptionSubjects] = useState(DEFAULT_RECEPTION_SUBJECTS);
-  const [teacherComment, setTeacherComment] = useState('');
-  const [headComment,    setHeadComment]    = useState('');
-  const [nextTermBegins, setNextTermBegins] = useState('');
-  const [nextTermFee,    setNextTermFee]    = useState('');
+  // Edit-mode only: correct the student's name
+  const [studentName,       setStudentName]       = useState(editing ? ex.studentName : '');
+  const [updateAccountName, setUpdateAccountName] = useState(true);
 
-  const isReception = studentInfo ? RECEPTION_CLASSES.includes(studentInfo.className) : false;
+  const [subjects, setSubjects] = useState(() =>
+    editing && ex.reportType !== 'reception' && ex.subjects?.length
+      ? ex.subjects.map(s => ({
+          subject: s.subject,
+          cat:  s.cat  ?? '',
+          exam: s.exam ?? '',
+          total: s.total || 0,
+          grade: s.grade || '',
+          remark: s.remark || '',
+        }))
+      : DEFAULT_STANDARD_SUBJECTS.map(blankSubject)
+  );
+  const [affective, setAffective] = useState(() =>
+    editing && ex.affectiveDomain?.length
+      ? ex.affectiveDomain.map(t => ({ trait: t.trait, rating: t.rating ? String(t.rating) : '' }))
+      : DEFAULT_AFFECTIVE.map(t => ({ trait: t, rating: '' }))
+  );
+  const [psychomotor, setPsychomotor] = useState(() =>
+    editing && ex.psychomotorDomain?.length
+      ? ex.psychomotorDomain.map(t => ({ trait: t.trait, rating: t.rating ? String(t.rating) : '' }))
+      : DEFAULT_PSYCHOMOTOR.map(t => ({ trait: t, rating: '' }))
+  );
+  const [numberInClass, setNumberInClass] = useState(editing ? (ex.numberInClass ?? '') : '');
+  const [sex,           setSex]           = useState(editing ? (ex.sex || '') : '');
+  const [overallResult, setOverallResult] = useState(editing ? (ex.overallResult || 'PASS') : 'PASS');
+  const [receptionSubjects, setReceptionSubjects] = useState(() =>
+    editing && ex.reportType === 'reception' && ex.receptionSubjects?.length
+      ? ex.receptionSubjects.map(s => ({ subject: s.subject || '', subSubject: s.subSubject || '', remark: s.remark || '' }))
+      : DEFAULT_RECEPTION_SUBJECTS
+  );
+  const [teacherComment, setTeacherComment] = useState(editing ? (ex.teacherComment || '') : '');
+  const [headComment,    setHeadComment]    = useState(editing ? (ex.headComment    || '') : '');
+  const [nextTermBegins, setNextTermBegins] = useState(editing ? (ex.nextTermBegins || '') : '');
+  const [nextTermFee,    setNextTermFee]    = useState(editing ? (ex.nextTermFee    || '') : '');
+
+  const isReception = editing
+    ? ex.reportType === 'reception'
+    : (studentInfo ? RECEPTION_CLASSES.includes(studentInfo.className) : false);
 
   const searchStudent = async () => {
     if (!studentId) return;
@@ -98,25 +136,21 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
     } finally { setSearching(false); }
   };
 
+  // Typing CAT or Exam auto-fills total, grade and remark
   const updateSubject = (i, field, val) => {
     const u = [...subjects];
     u[i] = { ...u[i], [field]: val };
     if (field === 'cat' || field === 'exam') {
-      const cat  = Number(field === 'cat'  ? val : u[i].cat)  || 0;
-      const exam = Number(field === 'exam' ? val : u[i].exam) || 0;
       const catVal  = field === 'cat'  ? val : u[i].cat;
       const examVal = field === 'exam' ? val : u[i].exam;
-      const hasValue = catVal !== '' || examVal !== '';
-      if (hasValue) {
-        const total  = cat + exam;
-        const grade  = getGrade(total);
+      if (catVal !== '' || examVal !== '') {
+        const total = (Number(catVal) || 0) + (Number(examVal) || 0);
+        const grade = getGrade(total);
         u[i].total  = total;
         u[i].grade  = grade;
         u[i].remark = getRemark(grade);
       } else {
-        u[i].total  = 0;
-        u[i].grade  = '';
-        u[i].remark = '';
+        u[i].total = 0; u[i].grade = ''; u[i].remark = '';
       }
     }
     setSubjects(u);
@@ -136,13 +170,11 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
     e.preventDefault();
     setError('');
     if (!studentInfo) { setError('Please find a valid student first'); return; }
+    if (editing && !studentName.trim()) { setError('Student name cannot be empty'); return; }
     setLoading(true);
     try {
       const payload = {
-        studentId: studentInfo.studentId,
-        term, session, sex,
-        teacherComment, headComment, nextTermBegins, nextTermFee,
-        numberInClass,
+        sex, teacherComment, headComment, nextTermBegins, nextTermFee, numberInClass,
       };
       if (isReception) {
         payload.receptionSubjects = receptionSubjects.filter(s => s.subject.trim());
@@ -152,10 +184,20 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
         payload.psychomotorDomain = psychomotor;
         payload.overallResult     = overallResult;
       }
-      await axios.post('/api/results', payload);
+
+      if (editing) {
+        payload.studentName       = studentName.trim();
+        payload.updateAccountName = updateAccountName;
+        await axios.put(`/api/results/${ex._id}`, payload);
+      } else {
+        payload.studentId = studentInfo.studentId;
+        payload.term      = term;
+        payload.session   = session;
+        await axios.post('/api/results', payload);
+      }
       onUploaded();
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to upload result');
+      setError(err?.response?.data?.message || (editing ? 'Failed to save changes' : 'Failed to upload result'));
     } finally { setLoading(false); }
   };
 
@@ -163,7 +205,10 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal-box modal-xl">
         <div className="modal-header">
-          <h2><i className="fa-solid fa-file-arrow-up"></i> Upload Result</h2>
+          <h2>
+            <i className={`fa-solid ${editing ? 'fa-pen-to-square' : 'fa-file-arrow-up'}`}></i>{' '}
+            {editing ? 'Edit Result' : 'Upload Result'}
+          </h2>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
 
@@ -171,45 +216,76 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
 
         <form onSubmit={handleSubmit}>
 
+          {/* STUDENT */}
           <div className="upload-section">
             <h4><i className="fa-solid fa-user-graduate"></i> Student</h4>
-            {!prefilledStudent && (
-              <div className="student-search">
-                <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
-                  <input value={studentId} onChange={e => setStudentId(e.target.value.toUpperCase())} placeholder="Enter Student ID e.g. BG-2025-001" />
+
+            {editing ? (
+              <>
+                <div className="form-group">
+                  <label>Student Name (correct it here if it was wrong)</label>
+                  <input value={studentName} onChange={e => setStudentName(e.target.value)} required />
                 </div>
-                <button type="button" className="btn btn-outline" onClick={searchStudent} disabled={searching}>
-                  {searching ? 'Searching...' : 'Find Student'}
-                </button>
-              </div>
-            )}
-            {studentInfo && (
-              <div className="student-found">
-                <i className="fa-solid fa-circle-check"></i>
-                <strong>{studentInfo.fullName}</strong> — {studentInfo.className} ({studentInfo.studentId})
-                <span className={`badge ${isReception ? 'badge-gold' : 'badge-green'}`} style={{ marginLeft: 8 }}>
-                  {isReception ? 'Reception Report' : 'Standard Report'}
-                </span>
-              </div>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.83rem', color: '#4b5563', marginBottom: 8 }}>
+                  <input type="checkbox" checked={updateAccountName} onChange={e => setUpdateAccountName(e.target.checked)} />
+                  Also correct the name on the student's account and their other reports
+                </label>
+                <div className="student-found">
+                  <i className="fa-solid fa-circle-check"></i>
+                  {ex.studentId} — {ex.className}
+                  <span className={`badge ${isReception ? 'badge-gold' : 'badge-green'}`} style={{ marginLeft: 8 }}>
+                    {isReception ? 'Reception Report' : 'Standard Report'}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                {!prefilledStudent && (
+                  <div className="student-search">
+                    <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
+                      <input value={studentId} onChange={e => setStudentId(e.target.value.toUpperCase())} placeholder="Enter Student ID e.g. BG-2025-001" />
+                    </div>
+                    <button type="button" className="btn btn-outline" onClick={searchStudent} disabled={searching}>
+                      {searching ? 'Searching...' : 'Find Student'}
+                    </button>
+                  </div>
+                )}
+                {studentInfo && (
+                  <div className="student-found">
+                    <i className="fa-solid fa-circle-check"></i>
+                    <strong>{studentInfo.fullName}</strong> — {studentInfo.className} ({studentInfo.studentId})
+                    <span className={`badge ${isReception ? 'badge-gold' : 'badge-green'}`} style={{ marginLeft: 8 }}>
+                      {isReception ? 'Reception Report' : 'Standard Report'}
+                    </span>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
+          {/* ACADEMIC PERIOD */}
           <div className="upload-section">
             <h4><i className="fa-solid fa-calendar"></i> Academic Period</h4>
             <div className="form-row-2">
               <div className="form-group">
                 <label>Term</label>
-                <select value={term} onChange={e => setTerm(e.target.value)}>
+                <select value={term} onChange={e => setTerm(e.target.value)} disabled={editing}>
                   {TERMS.map(t => <option key={t}>{t}</option>)}
                 </select>
               </div>
               <div className="form-group">
                 <label>Session</label>
-                <input value={session} onChange={e => setSession(e.target.value)} placeholder="e.g. 2025/2026" />
+                <input value={session} onChange={e => setSession(e.target.value)} placeholder="e.g. 2025/2026" disabled={editing} />
               </div>
             </div>
+            {editing && (
+              <small style={{ color: '#6b7280' }}>
+                The term and session can't be changed. To move a result to another term, delete it and upload it again.
+              </small>
+            )}
           </div>
 
+          {/* CLASS INFO */}
           <div className="upload-section">
             <h4><i className="fa-solid fa-school"></i> Class Information</h4>
             <div className="form-row-2">
@@ -237,6 +313,7 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
             </div>
           </div>
 
+          {/* RECEPTION SUBJECTS */}
           {isReception && (
             <div className="upload-section">
               <div className="section-row-header">
@@ -261,6 +338,7 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
             </div>
           )}
 
+          {/* STANDARD SUBJECTS */}
           {!isReception && studentInfo && (
             <div className="upload-section">
               <div className="section-row-header">
@@ -273,7 +351,7 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
                   Total Score: <strong>{previewTotal}</strong> &nbsp;·&nbsp;
                   Student Average: <strong>{previewAvg}</strong> &nbsp;·&nbsp;
                   Grades &amp; Remarks are auto-filled &nbsp;·&nbsp;
-                  Subject Positions &amp; Class Average update automatically after each upload
+                  Subject Positions &amp; Class Average update automatically after each save
                 </div>
               )}
               <div className="table-wrapper">
@@ -310,6 +388,7 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
             </div>
           )}
 
+          {/* AFFECTIVE DOMAIN */}
           {!isReception && studentInfo && (
             <div className="upload-section">
               <h4><i className="fa-solid fa-star"></i> Affective Domain <span className="section-hint">(5=Excellent 4=Very Good 3=Good 2=Fair 1=Poor)</span></h4>
@@ -327,6 +406,7 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
             </div>
           )}
 
+          {/* PSYCHOMOTOR DOMAIN */}
           {!isReception && studentInfo && (
             <div className="upload-section">
               <h4><i className="fa-solid fa-hand"></i> Psychomotor Domain <span className="section-hint">(Rate 1–5)</span></h4>
@@ -344,6 +424,7 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
             </div>
           )}
 
+          {/* COMMENTS */}
           <div className="upload-section">
             <h4><i className="fa-solid fa-comment"></i> Comments & Info</h4>
             <div className="form-row-2">
@@ -370,8 +451,10 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
 
           <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 8 }} disabled={loading}>
             {loading
-              ? <><i className="fa-solid fa-spinner fa-spin"></i> Uploading &amp; calculating...</>
-              : <><i className="fa-solid fa-file-arrow-up"></i> Upload Result</>}
+              ? <><i className="fa-solid fa-spinner fa-spin"></i> {editing ? 'Saving & recalculating...' : 'Uploading & calculating...'}</>
+              : editing
+                ? <><i className="fa-solid fa-floppy-disk"></i> Save Changes</>
+                : <><i className="fa-solid fa-file-arrow-up"></i> Upload Result</>}
           </button>
         </form>
       </div>
