@@ -7,6 +7,7 @@ const CLASSES = [
   'Nursery 1', 'Nursery 2',
   'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5',
   'JSS 1', 'JSS 2', 'JSS 3',
+  'SS 1', 'SS 2', 'SS 3',
 ];
 
 export default function AddStudentModal({ onClose, onAdded }) {
