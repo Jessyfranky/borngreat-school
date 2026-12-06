@@ -29,6 +29,7 @@ export default function TeacherDashboard() {
   const [selectedStudentForResult, setSelectedStudentForResult] = useState(null);
   const [assignmentClassFilter, setAssignmentClassFilter] = useState('');
   const [showPromotion, setShowPromotion] = useState(false);
+  const [editingResult, setEditingResult] = useState(null);
 
   useEffect(() => { fetchClasses(); }, []);
   useEffect(() => { if (activeTab === 'students')    fetchStudents();    }, [activeTab, filterClass, search]);
@@ -126,6 +127,13 @@ export default function TeacherDashboard() {
         />
       )}
       {newStudents && <CredentialSlip students={newStudents} onClose={() => setNewStudents(null)} />}
+      {editingResult && (
+        <UploadResultModal
+          existingResult={editingResult}
+          onClose={() => setEditingResult(null)}
+          onUploaded={() => { setEditingResult(null); fetchResults(); }}
+        />
+      )}
       {showPromotion && (
         <PromotionManager
           onClose={() => { setShowPromotion(false); fetchStudents(); fetchClasses(); }}
@@ -297,6 +305,13 @@ export default function TeacherDashboard() {
                               title="View subjects"
                             >
                               <i className={`fa-solid fa-chevron-${expandedResult === r._id ? 'up' : 'down'}`}></i> Subjects
+                            </button>
+                            <button
+                              className="action-btn"
+                              onClick={() => setEditingResult(r)}
+                              title="Edit result"
+                            >
+                              <i className="fa-solid fa-pen"></i> Edit
                             </button>
                             <button
                               className="delete-result-btn"
