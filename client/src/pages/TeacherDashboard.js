@@ -291,7 +291,12 @@ export default function TeacherDashboard() {
                       <tr key={r._id} style={{ background: expandedResult === r._id ? '#f0fdf4' : '' }}>
                         <td><code className="id-code">{r.studentId}</code></td>
                         <td><strong>{r.studentName}</strong></td>
-                        <td>{r.className}</td>
+                        <td>
+                          {r.className}
+                          {r.reportType === 'reception' && r.className !== 'Lower Reception' && (
+                            <div style={{ color: '#dc2626', fontSize: '0.72rem', fontWeight: 700 }}>⚠ Incomplete — click Edit</div>
+                          )}
+                        </td>
                         <td>{r.term}</td>
                         <td><strong>{r.totalScore || r.obtainedMarks || '—'}</strong></td>
                         <td><span className="badge badge-green">{r.studentAverage || '—'}</span></td>
