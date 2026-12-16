@@ -67,6 +67,23 @@ function computeTotals(processedSubjects) {
   };
 }
 
+// Reject impossible scores (CAT is out of 30, Exam is out of 70)
+function validateSubjects(subjects) {
+  for (const s of subjects || []) {
+    if (!s || !String(s.subject || '').trim()) continue;
+    const name = String(s.subject).trim();
+    if (has(s.cat)) {
+      const c = Number(s.cat);
+      if (Number.isNaN(c) || c < 0 || c > 30) return `${name}: CAT must be a number from 0 to 30`;
+    }
+    if (has(s.exam)) {
+      const e = Number(s.exam);
+      if (Number.isNaN(e) || e < 0 || e > 70) return `${name}: Exam must be a number from 0 to 70`;
+    }
+  }
+  return null;
+}
+
 const cleanDomain = (arr) => (arr || []).map(t => ({ trait: t.trait, rating: Number(t.rating) || 0 }));
 const cleanReception = (arr) => (arr || []).map(s => ({
   subject:    s.subject || '',
@@ -115,9 +132,18 @@ router.post('/', protect, teacherOnly, async (req, res) => {
     };
 
     if (isReception) {
-      resultData.receptionSubjects = cleanReception(receptionSubjects);
+      const rows = cleanReception(receptionSubjects).filter(s => s.subject.trim());
+      if (rows.length === 0) {
+        return res.status(400).json({ message: 'Add at least one subject with a remark' });
+      }
+      resultData.receptionSubjects = rows;
     } else {
+      const bad = validateSubjects(subjects);
+      if (bad) return res.status(400).json({ message: bad });
       const processed = processSubjects(subjects);
+      if (processed.length === 0) {
+        return res.status(400).json({ message: 'Enter at least one subject score (CAT or Exam) before uploading' });
+      }
       resultData = {
         ...resultData,
         subjects:          processed,
@@ -202,11 +228,22 @@ router.put('/:id', protect, teacherOnly, async (req, res) => {
     if (b.numberInClass !== undefined) result.numberInClass = Number(b.numberInClass) || undefined;
     if (b.isPublished !== undefined)   result.isPublished = b.isPublished;
 
+    // A result saved as "reception" for a class that uses the standard report was saved
+    // in the wrong format (its scores were lost). Editing it converts it to the standard report.
+    if (result.reportType === 'reception' && !RECEPTION_CLASSES.includes(result.className)) {
+      if (!Array.isArray(b.subjects) || processSubjects(b.subjects).length === 0) {
+        return res.status(400).json({ message: 'This report was saved in the wrong format. Enter the subject scores again, then save.' });
+      }
+      result.reportType = 'standard';
+    }
+
     if (result.reportType === 'reception') {
       if (Array.isArray(b.receptionSubjects)) result.receptionSubjects = cleanReception(b.receptionSubjects);
     } else {
       if (b.overallResult !== undefined) result.overallResult = b.overallResult;
       if (Array.isArray(b.subjects)) {
+        const bad = validateSubjects(b.subjects);
+        if (bad) return res.status(400).json({ message: bad });
         const processed = processSubjects(b.subjects);
         if (processed.length === 0) {
           return res.status(400).json({ message: 'Enter at least one subject score' });
