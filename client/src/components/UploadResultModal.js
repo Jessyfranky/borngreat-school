@@ -120,7 +120,7 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
   const [nextTermFee,    setNextTermFee]    = useState(editing ? (ex.nextTermFee    || '') : '');
 
   const isReception = editing
-    ? ex.reportType === 'reception'
+    ? (ex.reportType === 'reception' && RECEPTION_CLASSES.includes(ex.className))
     : (studentInfo ? RECEPTION_CLASSES.includes(studentInfo.className) : false);
 
   const searchStudent = async () => {
@@ -230,6 +230,12 @@ export default function UploadResultModal({ onClose, onUploaded, prefilledStuden
                   <input type="checkbox" checked={updateAccountName} onChange={e => setUpdateAccountName(e.target.checked)} />
                   Also correct the name on the student's account and their other reports
                 </label>
+                {ex.reportType === 'reception' && !RECEPTION_CLASSES.includes(ex.className) && (
+                  <div className="alert alert-error" style={{ marginBottom: 10 }}>
+                    <i className="fa-solid fa-triangle-exclamation"></i> This report was saved in the wrong format and its scores were lost.
+                    Enter the scores again below and click Save Changes to repair it.
+                  </div>
+                )}
                 <div className="student-found">
                   <i className="fa-solid fa-circle-check"></i>
                   {ex.studentId} — {ex.className}
