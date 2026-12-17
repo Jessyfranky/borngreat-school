@@ -67,6 +67,15 @@ function computeTotals(processedSubjects) {
   };
 }
 
+// A saved result is "broken" if it lost its scores (e.g. an Upper Reception report that an
+// earlier version saved in the reception format, or any report with no subjects at all).
+function isBrokenResult(r) {
+  if (r.reportType === 'reception') {
+    return !RECEPTION_CLASSES.includes(r.className) || !(r.receptionSubjects || []).length;
+  }
+  return !(r.subjects || []).length;
+}
+
 // Reject impossible scores (CAT is out of 30, Exam is out of 70)
 function validateSubjects(subjects) {
   for (const s of subjects || []) {
@@ -109,9 +118,20 @@ router.post('/', protect, teacherOnly, async (req, res) => {
     const student = await User.findOne({ studentId: studentId.toUpperCase(), role: 'student' });
     if (!student) return res.status(404).json({ message: 'Student not found' });
 
+    // If a result already exists for this term/session:
+    //  - a healthy one blocks the upload (use Edit to change it)
+    //  - a broken/empty one is simply replaced by this upload
+    let replaceId = null;
     const existing = await Result.findOne({ studentId: studentId.toUpperCase(), term, session });
     if (existing) {
-      return res.status(400).json({ message: 'Result already exists for this term and session.', resultId: existing._id });
+      if (isBrokenResult(existing)) {
+        replaceId = existing._id;
+      } else {
+        return res.status(400).json({
+          message: 'A result already exists for this term and session. Use Edit on the Results tab to change it.',
+          resultId: existing._id,
+        });
+      }
     }
 
     const isReception = RECEPTION_CLASSES.includes(student.className);
@@ -154,6 +174,7 @@ router.post('/', protect, teacherOnly, async (req, res) => {
       };
     }
 
+    if (replaceId) await Result.findByIdAndDelete(replaceId);
     const result = await Result.create(resultData);
 
     if (!isReception) {
